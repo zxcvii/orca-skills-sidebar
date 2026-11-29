@@ -70,11 +70,22 @@ async function copy(text: string, what: string): Promise<void> {
   }
 }
 
+/** The workspace the last scan ran against, so terminal churn does not rescan 300 files. */
+let lastWorkspace: string | undefined
+
 export function setup(ctx: PanelContext): void {
-  // A workspace switch changes which workspace-local skills exist, and another panel's scan may
-  // have found a new skill: either way, read the folders again.
+  // Another panel's scan may have found a new skill.
   ctx.subscriptions.push(plugin.on('skills.changed', () => void refresh()))
-  ctx.subscriptions.push(on('workspace.changed', () => void refresh()))
+  // `workspace.changed` also fires when terminals open or close; only a move to another workspace
+  // changes which workspace-local skills exist.
+  ctx.subscriptions.push(
+    on('workspace.changed', ({ context }) => {
+      const next = context?.workspaceId ?? ''
+      if (next === lastWorkspace) return
+      lastWorkspace = next
+      void refresh()
+    })
+  )
   void refresh()
 }
 
@@ -97,10 +108,12 @@ function agentsOf(skill: Skill): string[] {
   return [...new Set(skill.agents)]
 }
 
-function SkillRow({ skill, onOpen }: { skill: Skill; onOpen: () => void }) {
+function SkillRow({ skill, note, onOpen }: { skill: Skill; note?: string; onOpen: () => void }) {
   const description = read(showDescription) ? skill.description : undefined
+  // Two folders can each hold a skill of the same name with different content: name the folder.
+  const detailText = note && description ? `${note} · ${description}` : (note ?? description)
   return (
-    <ListItem title={skill.name} description={description} icon="lightbulb" onPress={onOpen}>
+    <ListItem title={skill.name} description={detailText} icon="lightbulb" onPress={onOpen}>
       <Row gap="xs" align="center" wrap>
         {skill.origin === 'workspace' ? <Badge tone="accent">workspace</Badge> : null}
         {skill.optional ? <Badge tone="warning">optional</Badge> : null}
@@ -250,6 +263,9 @@ export default function Panel() {
     (skill) => matches(skill, needle) && (chosenAgent === 'all' || skill.agents.includes(chosenAgent))
   )
   const hiddenOptional = scan.skills.length - visible.length
+  // A name that appears twice with different content gets its folder in the row so the two read apart.
+  const nameCounts = new Map<string, number>()
+  for (const skill of visible) nameCounts.set(skill.name, (nameCounts.get(skill.name) ?? 0) + 1)
   const open = openId ? (scan.skills.find((skill) => skill.id === openId) ?? null) : null
 
   return (
@@ -370,7 +386,12 @@ export default function Panel() {
         ) : (
           <List>
             {filtered.map((skill) => (
-              <SkillRow key={skill.id} skill={skill} onOpen={() => set(selected, skill.id)} />
+              <SkillRow
+                key={skill.id}
+                skill={skill}
+                note={(nameCounts.get(skill.name) ?? 0) > 1 ? skill.dir : undefined}
+                onOpen={() => set(selected, skill.id)}
+              />
             ))}
           </List>
         )

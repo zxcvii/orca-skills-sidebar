@@ -171,15 +171,18 @@ async function scan(orca: OrcaWorkerApi): Promise<SkillsScan> {
   const scanned = await Promise.all(candidates.map(readRoot))
 
   const roots: SkillRoot[] = []
-  // One entry per real SKILL.md: several agents sharing one folder show as one skill.
+  // One entry per skill: several agents sharing one folder show once, as do byte-identical copies
+  // such as ~/.hermes/skills and ~/.hermes/hermes-agent/skills.
   const byRealPath = new Map<string, Discovered>()
+  const byContent = new Map<string, Discovered>()
   for (const result of scanned) {
     if (!result || result.root.count === 0) continue
     roots.push(result.root)
     for (const discovered of result.skills) {
-      const existing = byRealPath.get(discovered.realPath)
+      const existing = byRealPath.get(discovered.realPath) ?? byContent.get(`${discovered.skill.name}\u0000${discovered.skill.description}`)
       if (!existing) {
         byRealPath.set(discovered.realPath, discovered)
+        byContent.set(`${discovered.skill.name}\u0000${discovered.skill.description}`, discovered)
         continue
       }
       for (const id of discovered.skill.rootIds) {

@@ -1,13 +1,46 @@
 # Skills Sidebar
 
-A right-sidebar panel (`src/panel.tsx`) and the plugin's own worker (`src/worker.ts`). The panel asks with `plugin.request`, the worker answers with `orca.panels.handle`, keeps the total in `orca.storage` and tells every open panel with `orca.panels.post`; `src/protocol.ts` types both sides. Orca transpiles both files when they load, so there is no build step: save and the panel or worker reloads (a worker reload drops its in-memory state, so keep what must last in storage). `orca plugin test .` runs `src/panel.test.tsx` and `src/worker.test.ts` in Node with `orca/testing`, and `orca plugin check .` renders the panel with the worker in each `src/panel.check.ts` scenario; `npx tsc -p .` type-checks against the typings `orca plugin types .` writes to `.orca/types/`. With the folder loaded, `orca plugin dev request . counter.add --data '{"by":1}'` calls the worker as the panel does.
+A right-sidebar panel that lists every agent skill installed on this machine — Orca's shared
+`~/.agents/skills`, then OpenCode, Claude Code, Codex, Gemini, Cursor, Kiro and Hermes — plus the
+skills folders of the workspace you have focused. Search by name, tag or description, filter by
+agent, open a skill to see what it is, and copy its name, folder or `SKILL.md` path with one press.
+
+Built as an Orca `worker-panel`: `src/panel.tsx` draws the panel, `src/worker.ts` walks the
+folders and owns the clipboard, and `src/protocol.ts` types both sides. No build step — Orca
+transpiles both files when it loads them.
+
+## What it reads
+
+- `src/worker.ts` — the folders it scans and how a `SKILL.md` becomes a row
+- `src/parse.ts` — the frontmatter reader (name, description, tags, version, author), with no
+  Orca dependency so it is unit-tested on its own
+- `src/panel.tsx` — the panel: search, agent filter, display options, the detail card and copying
+
+A skill is any folder with a `SKILL.md` in it, up to four folders deep. Skills reached through a
+symlink are listed once, and copies with identical content (Hermes ships the same skills in two
+folders) collapse into one row that names both agents. Skills that ship but are not installed —
+Hermes's `optional-skills` — are hidden until **Show optional skills** is turned on.
+
+## Copying
+
+Panels have no clipboard API, so a press asks the worker to run the platform's own tool:
+`pbcopy` on macOS, `clip` on Windows, and `wl-copy`, `xclip` or `xsel` on Linux, in that order.
 
 ## Develop
 
 ```sh
 orca plugin validate .
-orca plugin dev watch .    # loads this folder into Orca and prints its logs and reloads; Ctrl-C unloads it
+orca plugin test .        # parser, panel and worker tests in Node
+orca plugin check .       # renders each src/panel.check.ts scenario
+orca plugin dev watch .   # loads this folder into Orca, prints logs and reloads; Ctrl-C unloads
+npx tsc -p .              # type-check against .orca/types (install devDependencies first)
 ```
+
+With the folder loaded, `orca plugin dev request . skills.scan` calls the worker the way the panel
+does, and `orca plugin shot local.skills-sidebar --panel skills-sidebar` saves a PNG of the panel.
+
+`node_modules/` is git-ignored, but `orca plugin inspect` counts every file in the folder, so move
+it aside before running `inspect` or `release-entry`.
 
 Orca names the publisher after where the plugin is installed from: the GitHub or GitLab owner of
 its repository, or `local` for a folder. See
