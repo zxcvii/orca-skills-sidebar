@@ -1,0 +1,33 @@
+{
+  "manifestVersion": 2,
+  "id": "skills-sidebar",
+  "name": "Skills Sidebar",
+  "version": "0.1.0",
+  "description": "Lists every agent skill installed on this machine — Orca, OpenCode, Claude Code, Codex and Hermes — with search, agent filters and one-press copies of a skill's name, folder or SKILL.md path.",
+  "engines": {
+    "orca": ">=1.4.247"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "skills-sidebar",
+        "title": "Skills",
+        "icon": "lightbulb",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    }
+  ],
+  "author": {
+    "name": "switch"
+  },
+  "license": "MIT"
+}
