@@ -99,6 +99,25 @@ test('filters by agent and marks workspace-only skills', async () => {
   await view.unmount()
 })
 
+test('separates global skills from the workspace’s own', async () => {
+  const view = await mount(panel, { host: host() })
+  assert.ok(view.find({ text: 'Global skills' }), 'global container is drawn')
+  assert.ok(view.find({ text: 'Workspace skills' }), 'workspace container is drawn')
+
+  // A global-only search empties the workspace container but keeps it, so the split stays visible.
+  await view.type({ label: 'Filter skills' }, 'figma')
+  assert.deepEqual(rows(view), ['figma-cli'])
+  assert.ok(view.find({ text: 'Workspace skills' }))
+  assert.ok(view.find({ text: 'No workspace skills match.' }))
+
+  // A workspace-only search leaves the global container drawn but empty.
+  await view.type({ label: 'Filter skills' }, 'jira', { replace: true })
+  assert.deepEqual(rows(view), ['jira-tickets'])
+  assert.ok(view.find({ text: 'Global skills' }))
+  assert.ok(view.find({ text: 'No global skills match.' }))
+  await view.unmount()
+})
+
 test('hides optional skills until the display option turns them on', async () => {
   const view = await mount(panel, { host: host() })
   assert.equal(rows(view).includes('not-installed'), false)

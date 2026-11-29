@@ -213,6 +213,120 @@ function Detail({ skill, roots }: { skill: Skill; roots: SkillRoot[] }) {
   )
 }
 
+/** Rows for one section: a flat list, or one collapsible per skills folder. */
+function SkillList({
+  skills,
+  roots,
+  byFolder,
+  withOptional,
+  nameCounts,
+  onOpen
+}: {
+  skills: Skill[]
+  roots: SkillRoot[]
+  byFolder: boolean
+  withOptional: boolean
+  nameCounts: Map<string, number>
+  onOpen: (id: string) => void
+}) {
+  if (!byFolder) {
+    return (
+      <List>
+        {skills.map((skill) => (
+          <SkillRow
+            key={skill.id}
+            skill={skill}
+            note={(nameCounts.get(skill.name) ?? 0) > 1 ? skill.dir : undefined}
+            onOpen={() => onOpen(skill.id)}
+          />
+        ))}
+      </List>
+    )
+  }
+  return (
+    <Stack gap="sm">
+      {roots
+        .filter((root) => withOptional || !root.optional)
+        .map((root) => ({ root, skills: skills.filter((skill) => skill.rootIds.includes(root.id)) }))
+        .filter((entry) => entry.skills.length > 0)
+        .map(({ root, skills: inRoot }) => (
+          <Collapsible
+            key={root.id}
+            title={root.label}
+            description={`${root.path} · ${inRoot.length} skill${inRoot.length === 1 ? '' : 's'}`}
+            defaultOpen
+          >
+            <List>
+              {inRoot.map((skill) => (
+                <SkillRow key={skill.id} skill={skill} onOpen={() => onOpen(skill.id)} />
+              ))}
+            </List>
+          </Collapsible>
+        ))}
+    </Stack>
+  )
+}
+
+/** One container of skills: the machine-wide ones, or the focused workspace's. */
+function SkillSection({
+  title,
+  tone,
+  detail,
+  empty,
+  skills,
+  roots,
+  byFolder,
+  withOptional,
+  nameCounts,
+  onOpen
+}: {
+  title: string
+  tone: 'accent' | 'neutral'
+  detail?: string
+  /** Shown in place of the list when the container has no matching skills. */
+  empty?: string
+  skills: Skill[]
+  roots: SkillRoot[]
+  byFolder: boolean
+  withOptional: boolean
+  nameCounts: Map<string, number>
+  onOpen: (id: string) => void
+}) {
+  return (
+    <Box border radius="md" padding="sm" background="card">
+      <Stack gap="sm">
+        <Row justify="between" align="center" gap="xs" wrap>
+          <Row gap="xs" align="center">
+            <Text weight="semibold" size="sm">
+              {title}
+            </Text>
+            <Badge tone={tone}>{skills.length}</Badge>
+          </Row>
+          {detail ? (
+            <Text muted size="xs" truncate>
+              {detail}
+            </Text>
+          ) : null}
+        </Row>
+        {skills.length === 0 ? (
+          <Text muted size="xs">
+            {empty ?? 'No skills here.'}
+          </Text>
+        ) : (
+          <SkillList
+            skills={skills}
+            roots={roots}
+            byFolder={byFolder}
+            withOptional={withOptional}
+            nameCounts={nameCounts}
+            onOpen={onOpen}
+          />
+        )}
+      </Stack>
+    </Box>
+  )
+}
+
 function DisplayOptions() {
   return (
     <Box border radius="md" padding="sm" background="card">
@@ -227,8 +341,8 @@ function DisplayOptions() {
           onChange={(next) => set(showDescription, next)}
         />
         <Checkbox
-          label="Group by folder"
-          description="One section per skills folder instead of one list"
+          label="Break sections down by folder"
+          description="One collapsible per skills folder inside the global and workspace sections"
           checked={read(groupByFolder)}
           onChange={(next) => set(groupByFolder, next)}
         />
@@ -267,6 +381,13 @@ export default function Panel() {
   const nameCounts = new Map<string, number>()
   for (const skill of visible) nameCounts.set(skill.name, (nameCounts.get(skill.name) ?? 0) + 1)
   const open = openId ? (scan.skills.find((skill) => skill.id === openId) ?? null) : null
+  // Global (home folder) skills and this workspace's own skills are separate containers.
+  const globalSkills = filtered.filter((skill) => skill.origin === 'global')
+  const workspaceSkills = filtered.filter((skill) => skill.origin === 'workspace')
+  const globalRoots = scan.roots.filter((root) => root.origin === 'global')
+  const workspaceRoots = scan.roots.filter((root) => root.origin === 'workspace')
+  const hiddenWorkspaceOptional = scan.skills.filter((skill) => skill.origin === 'workspace' && skill.optional).length
+  const hiddenGlobalOptional = hiddenOptional - hiddenWorkspaceOptional
 
   return (
     <Stack gap="md">
@@ -359,42 +480,34 @@ export default function Panel() {
       ) : null}
 
       {!open && filtered.length > 0 ? (
-        read(groupByFolder) ? (
-          <Stack gap="sm">
-            {scan.roots
-              .filter((root) => withOptional || !root.optional)
-              .map((root) => ({ root, skills: filtered.filter((skill) => skill.rootIds.includes(root.id)) }))
-              .filter((entry) => entry.skills.length > 0)
-              .map(({ root, skills }) => (
-                <Box key={root.id} border radius="md" padding="sm" background="card">
-                  <Stack gap="sm">
-                    <Collapsible
-                      title={root.label}
-                      description={`${root.path} · ${skills.length} skill${skills.length === 1 ? '' : 's'}`}
-                      defaultOpen
-                    >
-                      <List>
-                        {skills.map((skill) => (
-                          <SkillRow key={skill.id} skill={skill} onOpen={() => set(selected, skill.id)} />
-                        ))}
-                      </List>
-                    </Collapsible>
-                  </Stack>
-                </Box>
-              ))}
-          </Stack>
-        ) : (
-          <List>
-            {filtered.map((skill) => (
-              <SkillRow
-                key={skill.id}
-                skill={skill}
-                note={(nameCounts.get(skill.name) ?? 0) > 1 ? skill.dir : undefined}
-                onOpen={() => set(selected, skill.id)}
-              />
-            ))}
-          </List>
-        )
+        <Stack gap="md">
+          <SkillSection
+            title="Global skills"
+            tone="neutral"
+            detail={`${globalRoots.length} folder${globalRoots.length === 1 ? '' : 's'}`}
+            empty="No global skills match."
+            skills={globalSkills}
+            roots={globalRoots}
+            byFolder={read(groupByFolder)}
+            withOptional={withOptional}
+            nameCounts={nameCounts}
+            onOpen={(id) => set(selected, id)}
+          />
+          {scan.workspacePath || workspaceSkills.length > 0 ? (
+            <SkillSection
+              title="Workspace skills"
+              tone="accent"
+              detail={scan.workspacePath ?? 'this workspace'}
+              empty="No workspace skills match."
+              skills={workspaceSkills}
+              roots={workspaceRoots}
+              byFolder={read(groupByFolder)}
+              withOptional={withOptional}
+              nameCounts={nameCounts}
+              onOpen={(id) => set(selected, id)}
+            />
+          ) : null}
+        </Stack>
       ) : null}
 
       {!open && !loading && visible.length > 0 && filtered.length === 0 ? (
@@ -406,7 +519,7 @@ export default function Panel() {
       {!open && !withOptional && hiddenOptional > 0 ? (
         <Row justify="between" align="center" gap="xs">
           <Text muted size="xs">
-            {`${hiddenOptional} optional skill${hiddenOptional === 1 ? '' : 's'} hidden`}
+            {`${hiddenOptional} optional skill${hiddenOptional === 1 ? '' : 's'} hidden${hiddenGlobalOptional > 0 && hiddenWorkspaceOptional > 0 ? ` (${hiddenGlobalOptional} global, ${hiddenWorkspaceOptional} workspace)` : hiddenWorkspaceOptional > 0 ? ' (workspace)' : ''}`}
           </Text>
           <Button variant="ghost" size="xs" onPress={() => set(showOptional, true)}>
             Show
@@ -418,7 +531,7 @@ export default function Panel() {
 
       <Row justify="between" align="center" gap="sm" wrap>
         <Text muted size="xs">
-          {`${scan.roots.length} folder${scan.roots.length === 1 ? '' : 's'} · ${filtered.length} of ${visible.length} shown`}
+          {`${globalSkills.length} global · ${workspaceSkills.length} workspace · ${filtered.length} of ${visible.length} shown`}
         </Text>
         <Text muted size="xs">
           <Code>{scan.scannedAt > 0 ? `scanned ${new Date(scan.scannedAt).toLocaleTimeString()}` : 'not scanned yet'}</Code>

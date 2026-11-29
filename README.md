@@ -5,6 +5,10 @@ A right-sidebar panel that lists every agent skill installed on this machine —
 skills folders of the workspace you have focused. Search by name, tag or description, filter by
 agent, open a skill to see what it is, and copy its name, folder or `SKILL.md` path with one press.
 
+Skills are split into two containers: **Global skills**, which every workspace sees, and
+**Workspace skills**, which belong only to the focused workspace. Turning on *Break sections down
+by folder* splits each container into one collapsible per skills folder instead.
+
 Built as an Orca `worker-panel`: `src/panel.tsx` draws the panel, `src/worker.ts` walks the
 folders and owns the clipboard, and `src/protocol.ts` types both sides. No build step — Orca
 transpiles both files when it loads them.
