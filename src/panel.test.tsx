@@ -118,6 +118,29 @@ test('separates global skills from the workspace’s own', async () => {
   await view.unmount()
 })
 
+test('collapses and expands the global and workspace containers', async () => {
+  const view = await mount(panel, { host: host() })
+  assert.deepEqual(rows(view), ['figma-cli', 'orca-cli', 'jira-tickets'])
+
+  // Folding the global container hides its rows but keeps both container headers.
+  await view.press({ label: 'Collapse Global skills' })
+  assert.deepEqual(rows(view), ['jira-tickets'])
+  assert.ok(view.find({ text: 'Global skills' }))
+  assert.ok(view.find({ text: 'Workspace skills' }))
+
+  await view.press({ label: 'Collapse Workspace skills' })
+  assert.deepEqual(rows(view), [])
+
+  // Each container unfolds on its own.
+  await view.press({ label: 'Expand Global skills' })
+  assert.deepEqual(rows(view), ['figma-cli', 'orca-cli'])
+  await view.press({ label: 'Expand Workspace skills' })
+  assert.deepEqual(rows(view), ['figma-cli', 'orca-cli', 'jira-tickets'])
+
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
 test('hides optional skills until the display option turns them on', async () => {
   const view = await mount(panel, { host: host() })
   assert.equal(rows(view).includes('not-installed'), false)

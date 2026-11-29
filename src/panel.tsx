@@ -39,6 +39,9 @@ const groupByFolder = atom('skills-sidebar:group', false, { persist: 'plugin' })
 /** Hermes ships 150+ optional skills nobody installed: off by default so the list stays useful. */
 const showOptional = atom('skills-sidebar:show-optional', false, { persist: 'plugin' })
 const displayOpen = atom('skills-sidebar:display-open', false)
+/** Each container can fold away so a long list of global skills does not bury the workspace's. */
+const globalOpen = atom('skills-sidebar:global-open', true, { persist: 'plugin' })
+const workspaceOpen = atom('skills-sidebar:workspace-open', true, { persist: 'plugin' })
 /** The skill whose detail card is open; null shows the list. */
 const selected = atom<string | null>(null)
 const notice = atom<{ tone: 'success' | 'danger' | 'neutral'; text: string } | null>(null)
@@ -278,6 +281,8 @@ function SkillSection({
   byFolder,
   withOptional,
   nameCounts,
+  open,
+  onToggle,
   onOpen
 }: {
   title: string
@@ -290,6 +295,9 @@ function SkillSection({
   byFolder: boolean
   withOptional: boolean
   nameCounts: Map<string, number>
+  /** Whether the container is unfolded; a closed one keeps only its header row. */
+  open: boolean
+  onToggle: () => void
   onOpen: (id: string) => void
 }) {
   return (
@@ -297,6 +305,14 @@ function SkillSection({
       <Stack gap="sm">
         <Row justify="between" align="center" gap="xs" wrap>
           <Row gap="xs" align="center">
+            <IconButton
+              icon={open ? 'collapse' : 'expand'}
+              label={open ? `Collapse ${title}` : `Expand ${title}`}
+              tooltip={open ? 'Collapse this container' : 'Expand this container'}
+              variant="ghost"
+              size="xs"
+              onPress={onToggle}
+            />
             <Text weight="semibold" size="sm">
               {title}
             </Text>
@@ -308,20 +324,22 @@ function SkillSection({
             </Text>
           ) : null}
         </Row>
-        {skills.length === 0 ? (
-          <Text muted size="xs">
-            {empty ?? 'No skills here.'}
-          </Text>
-        ) : (
-          <SkillList
-            skills={skills}
-            roots={roots}
-            byFolder={byFolder}
-            withOptional={withOptional}
-            nameCounts={nameCounts}
-            onOpen={onOpen}
-          />
-        )}
+        {open ? (
+          skills.length === 0 ? (
+            <Text muted size="xs">
+              {empty ?? 'No skills here.'}
+            </Text>
+          ) : (
+            <SkillList
+              skills={skills}
+              roots={roots}
+              byFolder={byFolder}
+              withOptional={withOptional}
+              nameCounts={nameCounts}
+              onOpen={onOpen}
+            />
+          )
+        ) : null}
       </Stack>
     </Box>
   )
@@ -491,6 +509,8 @@ export default function Panel() {
             byFolder={read(groupByFolder)}
             withOptional={withOptional}
             nameCounts={nameCounts}
+            open={read(globalOpen)}
+            onToggle={() => set(globalOpen, !read(globalOpen))}
             onOpen={(id) => set(selected, id)}
           />
           {scan.workspacePath || workspaceSkills.length > 0 ? (
@@ -504,6 +524,8 @@ export default function Panel() {
               byFolder={read(groupByFolder)}
               withOptional={withOptional}
               nameCounts={nameCounts}
+              open={read(workspaceOpen)}
+              onToggle={() => set(workspaceOpen, !read(workspaceOpen))}
               onOpen={(id) => set(selected, id)}
             />
           ) : null}
